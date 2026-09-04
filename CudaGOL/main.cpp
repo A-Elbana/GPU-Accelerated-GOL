@@ -1,5 +1,5 @@
 #include "utils.h"
-#include "GOL.cuh"
+#include "GOL.h"
 #include <string>
 
 
@@ -11,6 +11,7 @@ int main()
 	constexpr float cellSize = 3;
 	constexpr float frameRate = 10;
 	constexpr float raylibFrameRate = 120;
+	constexpr bool isGPUgen = false;
 
 
 	InitWindow(screenWidth, screenHeight, "Conway's Game Of Life");
@@ -72,7 +73,7 @@ int main()
 		if (state == RUNNING && timer >= 1/frameRate)
 		{
 			timer = 0;
-			generationUpdateTime = Game.advanceGeneration(false);
+			//generationUpdateTime = Game.advanceGeneration(false);
 			generationUpdateTimeCUDA = Game.advanceGenerationCUDA();
 		}
 
@@ -107,7 +108,7 @@ int main()
 		BeginMode2D(camera);
 		//Game.drawGrid();
 		Game.drawGridGPU();
-		DrawGridLines(cellSize, Color{ 30, 30, 30, 255 });
+		DrawGridLines(cellSize, GRIDSIZE, GRIDSIZE, Color{ 30, 30, 30, 255 });
 		EndMode2D();
 
 

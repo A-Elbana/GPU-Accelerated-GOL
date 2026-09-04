@@ -16,12 +16,13 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+    <None Include="References.md" />
   </ItemGroup>
   <ItemGroup>
     <CudaCompile Include="kernel.cu">
       <Filter>Source Files</Filter>
     </CudaCompile>
-    <CudaCompile Include="GOL.cuh">
+    <CudaCompile Include="GOL.h">
       <Filter>Header Files</Filter>
     </CudaCompile>
   </ItemGroup>
@@ -35,6 +36,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="utils.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="BitGrid.cuh">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -15,6 +15,14 @@ struct pair_hash {
     }
 };
 
+struct gpu_metrics {
+    double gpu_processing_time;
+    double gpu_memory_allocation_time;
+    double gpu_memory_copying_time;
+
+
+};
+
 enum State
 {
 	PAUSED, RUNNING
@@ -22,7 +30,7 @@ enum State
 
 void drawSquare(float x, float y, float width, Color color, bool centered);
 
-void DrawGridLines(float spacing, Color color);
+void DrawGridLines(float spacing, float width, float height, Color color);
 
 
 void DrawFadedText(float alpha);
