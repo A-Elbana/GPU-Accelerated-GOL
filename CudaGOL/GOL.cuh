@@ -2,7 +2,7 @@
 #include "utils.h"
 #include <chrono>
 using namespace std;
-constexpr int GRIDSIZE = 200;
+constexpr int GRIDSIZE = 512;
 
 
 class GOL {
@@ -79,6 +79,11 @@ public:
     }
     void setLivingCells(const unordered_set<pair<int, int>, pair_hash>& newLivingCells) {
         livingCells = newLivingCells;
+        for (int i = 0; i < gridSize; ++i)
+            for (int j = 0; j < gridSize; ++j)
+                if (livingCells.find({ i, j }) != livingCells.end()) {
+                    grid[i][j] = true;
+                }
     }
     void toggleCell(int row, int col) {
         if (row < 0 || row >= gridSize || col < 0 || col >= gridSize)

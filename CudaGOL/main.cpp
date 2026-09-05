@@ -72,8 +72,8 @@ int main()
 		if (state == RUNNING && timer >= 1/frameRate)
 		{
 			timer = 0;
-			generationUpdateTime = Game.advanceGeneration(false);
-			generationUpdateTimeCUDA = Game.advanceGenerationCUDA();
+			generationUpdateTime = Game.advanceGeneration(true);
+			//generationUpdateTimeCUDA = Game.advanceGenerationCUDA();
 		}
 
 		if (showSaveNotification)
@@ -105,9 +105,9 @@ int main()
 		ClearBackground(BLACK);
 
 		BeginMode2D(camera);
-		//Game.drawGrid();
-		Game.drawGridGPU();
-		DrawGridLines(cellSize, Color{ 30, 30, 30, 255 });
+		Game.drawGrid();
+		//Game.drawGridGPU();
+		DrawGridLines(cellSize, GRIDSIZE, GRIDSIZE, Color{ 30, 30, 30, 255 });
 		EndMode2D();
 
 

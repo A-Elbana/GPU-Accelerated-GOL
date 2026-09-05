@@ -3,22 +3,22 @@
 
 
 void drawSquare(float x, float y, float width, Color color = BLACK, bool centered = true) {
-    DrawRectangleRec(Rectangle{ x - (centered * width / 2), y - (centered * width / 2), width, width }, color);
+    Rectangle rect = Rectangle{ x - (centered * width / 2), y - (centered * width / 2), width, width };
+    DrawRectangleRec(rect, color);
 }
 
-void DrawGridLines(float spacing, Color color)
+void DrawGridLines(float spacing, float width, float height, Color color)
 {
-    int width = GetScreenWidth();
-    int height = GetScreenHeight();
 
-    for (int x = 0; x <= width; x += spacing)
+
+    for (int x = 0; x <= width * spacing; x += spacing)
     {
-        DrawLine(x, 0, x, height, color);
+        DrawLine(x, 0, x, height * spacing, color);
     }
 
-    for (int y = 0; y <= height; y += spacing)
+    for (int y = 0; y <= height * spacing; y += spacing)
     {
-        DrawLine(0, y, width, y, color);
+        DrawLine(0, y, width * spacing, y, color);
     }
 }
 
