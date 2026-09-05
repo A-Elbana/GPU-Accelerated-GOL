@@ -47,7 +47,7 @@ __global__ void updateGrid(const bool* d_grid, bool* d_new_grid, size_t rows, si
     d_new_grid[idx] = (::abs(score) == 3) | (score == 2);
 }
 
-void runUpdateKernel(bool* h_grid, size_t rows_, size_t cols_, dim3 threadsPerBlock) {
+double runUpdateKernel(bool* h_grid, size_t rows_, size_t cols_, dim3 threadsPerBlock) {
     size_t totalElements = rows_ * cols_;
     bool* d_grid = nullptr;
     bool* d_new_grid = nullptr;
@@ -62,14 +62,28 @@ void runUpdateKernel(bool* h_grid, size_t rows_, size_t cols_, dim3 threadsPerBl
         (rows_ + threadsPerBlock.y - 1) / threadsPerBlock.y
     );
 
+    cudaEvent_t start, end;
+    cudaEventCreate(&start);
+    cudaEventCreate(&end);
+
     // Fixed spacing in <<< >>> launch syntax
+    cudaEventRecord(start);
     updateGrid<<<blocksPerGrid, threadsPerBlock>>>(d_grid, d_new_grid, rows_, cols_);
+    cudaEventRecord(end);
     gpuErrchk(cudaDeviceSynchronize());
+
+    cudaEventSynchronize(end);
+    float elapsed_gpu_time;
+    cudaEventElapsedTime(&elapsed_gpu_time, start, end);
+    elapsed_gpu_time = elapsed_gpu_time * 1000; // in us
 
     gpuErrchk(cudaMemcpy(h_grid, d_new_grid, totalElements * sizeof(bool), cudaMemcpyDeviceToHost));
 
     gpuErrchk(cudaFree(d_grid));
     gpuErrchk(cudaFree(d_new_grid));
+    cudaEventDestroy(start);
+    cudaEventDestroy(end);
+    return elapsed_gpu_time;
 }
 
 double GOL::advanceGenerationCUDA() {
@@ -82,18 +96,6 @@ double GOL::advanceGenerationCUDA() {
         32,
         1
     );
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-
-    cudaDeviceSynchronize();
-    cudaEventRecord(start);
-    runUpdateKernel(&grid[0][0], GRIDSIZE, GRIDSIZE, threadsPerBlock);
-    cudaEventRecord(stop);
-
-    cudaEventSynchronize(stop); 
-    float elapsed_gpu_time;
-    cudaEventElapsedTime(&elapsed_gpu_time, start, stop);
-    elapsed_gpu_time = elapsed_gpu_time * 1000;
-    return elapsed_gpu_time;
+    
+    return runUpdateKernel(&grid[0][0], GRIDSIZE, GRIDSIZE, threadsPerBlock);
 }
