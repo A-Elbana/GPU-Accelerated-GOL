@@ -1,10 +1,85 @@
-# Conway's Game of Life on CUDA
+# GPU-Accelerated Game of Life
 
-A bit-packed Game of Life that runs on the GPU, with a home page showing your hardware and a panel comparing CPU and GPU step times.
+Conway's Game of Life running on an NVIDIA GPU with CUDA. Cells are packed 32 to an integer, and one GPU thread updates each integer.
+
+![The program running generation 23 of a symmetric pattern](docs/images/running.png)
+
+[Overview](#overview) · [How it works](#how-it-works) · [Performance](#performance) · [Setup](#setup) · [Controls](#controls) · [License](#license)
+
+## Overview
+
+- A 256 × 256 grid that you can draw on, move around, zoom and save.
+- The GPU works out every generation. The CPU does the same step alongside it, so the two can be compared live.
+- A timing panel (press **P**) splits each step into compute and memory time.
+- A home page shows your GPU, CPU and CUDA version.
+- It is written in C++ and CUDA, and draws with [raylib](https://www.raylib.com/).
+
+![The home page, listing the GPU, CPU and CUDA version](docs/images/home.png)
+
+## How it works
+
+### The rules
+
+Every cell is alive or dead. Its eight neighbours decide what it becomes in the next generation.
+
+![Fewer than 2 live neighbours: dies. 2 or 3: survives. More than 3: dies. A dead cell with exactly 3 is born.](docs/images/rules.png)
+
+### Why a GPU suits it
+
+A new cell depends only on the previous generation, never on another new cell. No cell has to wait for the one before it, so they can all be worked out at once.
+
+![One CPU thread visits cells one after another, while many GPU threads each take a row at the same time](docs/images/threads.png)
+
+### 32 cells in one integer
+
+A cell needs a single bit, so 32 neighbouring cells fit in one `uint32_t`. The whole 256 × 256 grid takes 8 KB, which leaves little to copy to the GPU and back.
+
+![32 cells become the 32 bits of one integer, which one thread updates](docs/images/bits.png)
+
+### Threads and blocks
+
+CUDA groups threads into blocks. Here a block is 32 threads, one per row, and each thread owns one integer. A block therefore covers 32 × 32 cells, and 64 blocks cover the grid.
+
+![The grid is split into 64 blocks of 32 threads, 2048 threads in total](docs/images/blocks.png)
+
+### Reaching across the border
+
+Cells at the edge of a block have neighbours in the next block. Each block first copies its own words, plus a border one word wide, into fast shared memory. All 32 threads wait until that copy is complete, then count neighbours from it.
+
+![A block's shared memory holds its own words surrounded by border words](docs/images/halo.png)
+
+The code for this is in [`kernel.cu`](CudaGOL/kernel.cu), and the packed grid is in [`BitGrid.cuh`](CudaGOL/BitGrid.cuh).
+
+## Performance
+
+![Time per step against grid size for the two CPU versions and the GPU](docs/images/performance.png)
+
+| Grid | CPU, hash set | CPU, plain array | GPU, with copies | GPU against hash set | GPU against array |
+|---|---:|---:|---:|---:|---:|
+| 256 × 256 | 3.85 ms | 0.13 ms | 0.17 ms | **23×** | 0.8× |
+| 1024 × 1024 | 110 ms | 2.15 ms | 0.20 ms | **540×** | **11×** |
+| 4096 × 4096 | 5354 ms | 34.2 ms | 1.04 ms | **5100×** | **33×** |
+
+- **CPU, hash set** is the CPU version in this program. It keeps a set of live cells, which is flexible but slow on a crowded grid.
+- **CPU, plain array** is a simple loop over one byte per cell. It was written only for this comparison and is not in the program. It is the fairer measure of what the GPU itself adds.
+- **GPU, with copies** is the whole step: sending the grid, computing, and reading it back.
+
+At the default 256 × 256 size the grid is so small that copying and launching cost more than the computing, and the plain array is just as fast. The GPU pulls ahead as the grid grows. At 4096 × 4096 the kernel takes only about 0.12 ms of the 1.04 ms, and most of the rest is copying.
+
+<details>
+<summary>How this was measured</summary>
+
+- RTX 5060 and one core of a Ryzen 5 3600, on Windows 10 with CUDA 13.3, in an optimised build.
+- The start is random with a third of the cells alive. Hash set times depend on how many cells are alive; the other two do not.
+- Each time is a median over at least 20 steps, after a warm-up. The array and GPU grids were compared at the end of every run and matched exactly.
+- Steps ran back to back. The program itself waits about 50 ms between steps, so the GPU partly idles and its panel shows a somewhat longer GPU time.
+- The program runs at 256 × 256. To try another size, change `GRIDSIZE` in [`GOL.h`](CudaGOL/GOL.h).
+
+</details>
+
+## Setup
 
 This branch builds with **CMake** on Windows and Linux. The [`visual-studio-version`](../../tree/visual-studio-version) branch has a Visual Studio solution instead.
-
-## What you need
 
 | | Version |
 |---|---|
@@ -16,7 +91,7 @@ This branch builds with **CMake** on Windows and Linux. The [`visual-studio-vers
 
 The first configure downloads and builds raylib 5.5 (about 42 MB) from GitHub, unless it is already installed.
 
-## Windows
+### Windows
 
 You need Microsoft's C++ compiler, because CUDA supports no other on Windows. You do **not** need the Visual Studio editor.
 
@@ -32,7 +107,7 @@ build\CudaGOL.exe
 
 Any editor works, VS Code included. If `build` was made earlier with a different generator, delete it first.
 
-## Linux
+### Linux
 
 These steps have not been tested yet.
 
@@ -60,7 +135,7 @@ cmake --build build -j
 ./build/CudaGOL
 ```
 
-## Other GPUs
+### Other GPUs
 
 By default the program is built for the GPU in the computer that builds it (`native`).
 
@@ -69,7 +144,7 @@ By default the program is built for the GPU in the computer that builds it (`nat
 - **GTX 10 series and earlier:** CUDA 13 cannot build for them. Install CUDA 12.9 and build as above.
 - **A card newer than your toolkit** makes the configure step fail. Install a newer CUDA Toolkit.
 
-## Debug build
+### Debug build
 
 A Debug build includes GPU debug information, for Nsight (Windows) or `cuda-gdb` (Linux).
 
@@ -91,4 +166,17 @@ cmake --build build-debug
 | S | Save the pattern to `save.csv` (while paused) |
 | Esc | Quit |
 
-`save.csv` is read from and written to the folder you run the program from. It is not tracked by git.
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `CudaGOL/kernel.cu` | The GPU kernel and its timing |
+| `CudaGOL/BitGrid.cuh` | The packed grid, on the CPU and the GPU |
+| `CudaGOL/GOL.h` | The game state and the CPU version |
+| `CudaGOL/ui.cpp`, `sysinfo.cpp` | Home page, timing panel and hardware details |
+
+The articles that helped along the way are listed in [`References.md`](CudaGOL/References.md).
+
+## License
+
+[MIT](LICENSE). raylib, downloaded during the build, has its own [zlib license](https://github.com/raysan5/raylib/blob/master/LICENSE).
