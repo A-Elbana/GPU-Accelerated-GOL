@@ -12,23 +12,25 @@ This branch builds with **CMake** on Windows and Linux. The [`visual-studio-vers
 | NVIDIA driver | 610 or newer |
 | CUDA Toolkit | 13.3 ([download](https://developer.nvidia.com/cuda-toolkit-archive)) |
 | CMake | 3.24 or newer |
-| Compiler | Windows: Visual Studio 2022. Linux: GCC |
+| Compiler | Windows: Microsoft C++ (Build Tools for Visual Studio 2022). Linux: GCC |
 
 The first configure downloads and builds raylib 5.5 (about 42 MB) from GitHub, unless it is already installed.
 
 ## Windows
 
-1. Install **Visual Studio 2022** with the **Desktop development with C++** workload. It includes CMake.
-2. Install **CUDA 13.3** after Visual Studio. Keep **Development**, **Runtime** and **Visual Studio Integration** selected.
-3. Open a new terminal in the project folder and run:
+You need Microsoft's C++ compiler, because CUDA supports no other on Windows. You do **not** need the Visual Studio editor.
 
-```powershell
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-.\build\Release\CudaGOL.exe
+1. Install [**Build Tools for Visual Studio 2022**](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++** workload. It includes CMake and Ninja. (A full Visual Studio 2022 with the same workload also works.)
+2. Install **CUDA 13.3**. Keep **Development** and **Runtime** selected. Visual Studio Integration is not needed.
+3. Open **x64 Native Tools Command Prompt for VS 2022** from the Start menu, go to the project folder and run:
+
+```bat
+cmake -B build -G Ninja
+cmake --build build
+build\CudaGOL.exe
 ```
 
-If `cmake` is not found, run the commands from **Developer PowerShell for VS 2022**.
+Any editor works, VS Code included. If `build` was made earlier with a different generator, delete it first.
 
 ## Linux
 
@@ -63,7 +65,7 @@ cmake --build build -j
 By default the program is built for the GPU in the computer that builds it (`native`).
 
 - **To build for other cards**, list their compute capabilities, using a fresh build folder:
-  `cmake -B build-other -DCMAKE_CUDA_ARCHITECTURES="75;86;120"`
+  `cmake -B build-other -G Ninja -DCMAKE_CUDA_ARCHITECTURES="75;86;120"`
 - **GTX 10 series and earlier:** CUDA 13 cannot build for them. Install CUDA 12.9 and build as above.
 - **A card newer than your toolkit** makes the configure step fail. Install a newer CUDA Toolkit.
 
@@ -71,8 +73,10 @@ By default the program is built for the GPU in the computer that builds it (`nat
 
 A Debug build includes GPU debug information, for Nsight (Windows) or `cuda-gdb` (Linux).
 
-- Windows: `cmake --build build --config Debug`
-- Linux: `cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug && cmake --build build-debug -j`
+```bash
+cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug
+```
 
 ## Controls
 
