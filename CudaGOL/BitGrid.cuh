@@ -12,25 +12,23 @@ struct GOLGridView {
     uint32_t* __restrict__ d_new_data;
     size_t width;
     size_t height;
+    size_t words_per_row;   // each row starts on a new word
+    uint32_t last_word_mask; // clears the padding bits past 'width'
 
-    __host__ __device__ GOLGridView(uint32_t* data, uint32_t* d_new_data, size_t width, size_t height) : d_data(data), d_new_data(d_new_data), width(width), height(height) {
+    __host__ __device__ GOLGridView(uint32_t* data, uint32_t* d_new_data, size_t width, size_t height)
+        : d_data(data), d_new_data(d_new_data), width(width), height(height),
+          words_per_row((width + 31U) / 32U),
+          last_word_mask(width % 32U ? ~0U << (32U - width % 32U) : ~0U) {
     }
 
-    __host__ __device__ bool get(size_t r, size_t c) const {
-        return (d_data[(r * width + c) / 32U] >> (31U - ((r * width + c) % 32U))) & 1U;
+    __host__ __device__ uint32_t get_word(size_t r, size_t c) const {
+        return (r >= height || c >= words_per_row) ? 0 : d_data[(r * words_per_row) + c];
     }
 
-    __device__ void update(size_t r, size_t c, bool value) {
-        uint32_t mask = 1U << (31U - ((r * width + c) % 32U));
-
-        uint32_t set = d_new_data[(r * width + c) / 32U] | mask;
-        uint32_t reset = d_new_data[(r * width + c) / 32U] & ~mask;
-
-        d_new_data[(r * width + c) / 32U] = (value) ? set : reset;
-
+    __host__ __device__ void set_word(size_t r, size_t c, uint32_t value) const {
+        if (c == words_per_row - 1) value &= last_word_mask;
+        d_new_data[(r * words_per_row) + c] = value;
     }
-
-    
 };
 
 
@@ -41,23 +39,26 @@ private:
     uint32_t* d_new_grid = nullptr;
     size_t width;
     size_t height;
+    size_t words_per_row;
+
+    size_t byteSize() const { return words_per_row * height * sizeof(uint32_t); }
+    size_t wordIndex(size_t r, size_t c) const { return r * words_per_row + c / 32U; }
+    static uint32_t bitMask(size_t c) { return 1U << (31U - c % 32U); }
 public:
     GOLGrid(size_t width, size_t height)
-        : width(width), height(height) {
-        size_t count = ((width * height) + 31) / 32;
-        size_t size = count * sizeof(uint32_t);
+        : width(width), height(height), words_per_row((width + 31) / 32) {
+        h_data = new uint32_t[words_per_row * height];
 
-        h_data = new uint32_t[count];
-        
-        cudaMalloc(&d_grid, size);
-        cudaMalloc(&d_new_grid, size);
-        
-        memset(h_data, 0, size);
+        cudaMalloc(&d_grid, byteSize());
+        cudaMalloc(&d_new_grid, byteSize());
+
+        memset(h_data, 0, byteSize());
     }
 
     GOLGrid(GOLGrid&& other) noexcept
         : h_data(other.h_data), d_grid(other.d_grid),
-        d_new_grid(other.d_new_grid), width(other.width), height(other.height) {
+        d_new_grid(other.d_new_grid), width(other.width), height(other.height),
+        words_per_row(other.words_per_row) {
         other.h_data = nullptr;
         other.d_grid = nullptr;
         other.d_new_grid = nullptr;
@@ -66,27 +67,27 @@ public:
 
 
     bool get(size_t r, size_t c) const {
-        return (h_data[(r * width + c) / 32U] >> (31U - ((r * width + c) % 32U))) & 1U;
+        return (h_data[wordIndex(r, c)] & bitMask(c)) != 0;
     }
 
     void toggle(size_t r, size_t c) {
-        h_data[(r * width + c) / 32U] ^= 1U << (31U - ((r * width + c) % 32U));
+        h_data[wordIndex(r, c)] ^= bitMask(c);
     }
     
     void set(size_t r, size_t c) {
-        h_data[(r * width + c) / 32U] |= 1U << (31U - ((r * width + c) % 32U));
+        h_data[wordIndex(r, c)] |= bitMask(c);
     }
 
     void reset(size_t r, size_t c) {
-        h_data[(r * width + c) / 32U] &= ~(1U << (31U - ((r * width + c) % 32U)));
+        h_data[wordIndex(r, c)] &= ~bitMask(c);
     }
 
     void copyGridToDevice(){
-        cudaMemcpy(d_grid, h_data, (((width * height) + 31) / 32) * sizeof(uint32_t), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_grid, h_data, byteSize(), cudaMemcpyHostToDevice);
     }
 
     void copyGridToHost() {
-        cudaMemcpy(h_data, d_new_grid, (((width * height) + 31) / 32) * sizeof(uint32_t), cudaMemcpyDeviceToHost);
+        cudaMemcpy(h_data, d_new_grid, byteSize(), cudaMemcpyDeviceToHost);
     }
 
     GOLGridView view() const {

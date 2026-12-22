@@ -76,9 +76,16 @@ public:
 		return livingCells;
 	}
 	void setLivingCells(const unordered_set<pair<int, int>, pair_hash>& newLivingCells) {
-		livingCells = newLivingCells;
-		for (const pair<int, int>& livingCell : livingCells)
+		livingCells.clear();
+		for (const pair<int, int>& livingCell : newLivingCells)
 		{
+			// Skip cells outside the grid (e.g. from a hand-edited save file)
+			if (livingCell.first < 0 || livingCell.first >= gridSize ||
+				livingCell.second < 0 || livingCell.second >= gridSize)
+			{
+				continue;
+			}
+			livingCells.insert(livingCell);
 			golGrid.set(livingCell.first, livingCell.second);
 		}
 
@@ -98,57 +105,64 @@ public:
 		}
 	}
 
-	double advanceGeneration(bool updateGrid = true) {
+	cpu_metrics advanceGeneration(bool updateGrid = true) {
+		using Clock = std::chrono::steady_clock;
+		Clock::time_point copied, computed;
+		const auto start = Clock::now();
 
-		unordered_set< pair<int, int>, pair_hash> newLivingCells(livingCells);
-		
-		auto start_cpu = std::chrono::high_resolution_clock::now();
-
-		for (const pair<int, int>& livingCell : livingCells)
 		{
-			updateCell(livingCell.first, livingCell.second, newLivingCells, 0);
-		}
+			unordered_set< pair<int, int>, pair_hash> newLivingCells(livingCells);
+			copied = Clock::now();
 
-		generation++;
-		int r = 0, c = 0;
-		for (const pair<int, int>& livingCell : livingCells)
-		{
-			r = livingCell.first;
-			c = livingCell.second;
-			if (updateGrid){
-				if (newLivingCells.find({ r, c }) == newLivingCells.end()) {
-					golGrid.reset(r, c);
-				}
-			}
-			constexpr pair<int, int> neighbors[] = { {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {-1, 1},
-					{0, 1}, {1, 1}, {1, 0} };
-			for (const auto& offset : neighbors)
+			for (const pair<int, int>& livingCell : livingCells)
 			{
-				int neighborRow = r + offset.second;
-				int neighborCol = c + offset.first;
-				if (neighborRow >= 0 && neighborRow < gridSize && neighborCol >= 0 && neighborCol < gridSize)
+				updateCell(livingCell.first, livingCell.second, newLivingCells, 0);
+			}
+			computed = Clock::now();
+
+			// With updateGrid == false this is only a CPU timing run next to the
+			// CUDA step, which updates the grid and counts the generation itself.
+			if (updateGrid)
+			{
+				generation++;
+				for (const pair<int, int>& livingCell : livingCells)
 				{
-					if (updateGrid) {
-						if (newLivingCells.find({ neighborRow, neighborCol }) == newLivingCells.end()) {
-							golGrid.reset(neighborRow, neighborCol);
-						}
-						else {
-							golGrid.set(neighborRow, neighborCol);
-						}
+					const int r = livingCell.first;
+					const int c = livingCell.second;
+					if (newLivingCells.find({ r, c }) == newLivingCells.end()) {
+						golGrid.reset(r, c);
 					}
-					else {
-						// data copying overhead
+					constexpr pair<int, int> neighbors[] = { {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {-1, 1},
+							{0, 1}, {1, 1}, {1, 0} };
+					for (const auto& offset : neighbors)
+					{
+						const int neighborRow = r + offset.second;
+						const int neighborCol = c + offset.first;
+						if (neighborRow >= 0 && neighborRow < gridSize && neighborCol >= 0 && neighborCol < gridSize)
+						{
+							if (newLivingCells.find({ neighborRow, neighborCol }) == newLivingCells.end()) {
+								golGrid.reset(neighborRow, neighborCol);
+							}
+							else {
+								golGrid.set(neighborRow, neighborCol);
+							}
+						}
 					}
 				}
 			}
-		}
-		livingCells = newLivingCells;
-		auto end_cpu = std::chrono::high_resolution_clock::now();
-		double cpu_time = std::chrono::duration<double, std::micro>(end_cpu - start_cpu).count();
-		return cpu_time;
+			livingCells = std::move(newLivingCells);
+		} // the old set was freed by the move above; that counts as memory time too
+
+		const auto end = Clock::now();
+		const auto microseconds = [](Clock::duration d) { return std::chrono::duration<double, std::micro>(d).count(); };
+
+		cpu_metrics metrics{};
+		metrics.compute_time = microseconds(computed - copied);
+		metrics.memory_time = microseconds((copied - start) + (end - computed));
+		return metrics;
 	}
 
-	double advanceGenerationCUDA();
+	gpu_metrics advanceGenerationCUDA();
 
 	void drawGrid(Color livingColor = WHITE) const {
 		for (const pair<int, int>& livingCell : livingCells)
