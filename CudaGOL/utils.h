@@ -8,11 +8,28 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cstdint>
 
 struct pair_hash {
     inline size_t operator()(const std::pair<int, int>& v) const {
-        return v.first * 31 + v.second; // Simple hash combining formula
+        // Pack both coordinates into one key so that no two cells share it
+        uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(v.first)) << 32)
+            | static_cast<uint32_t>(v.second);
+        return std::hash<uint64_t>{}(key);
     }
+};
+
+// All times are in microseconds
+struct cpu_metrics {
+    double compute_time; // counting neighbours and applying the rules
+    double memory_time;  // copying and freeing the set of live cells
+};
+
+struct gpu_metrics {
+    double upload_time;   // host -> GPU copy
+    double kernel_time;
+    double download_time; // GPU -> host copy
+    double total_time;    // whole step, including launch and wait overhead
 };
 
 enum State

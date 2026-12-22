@@ -1,9 +1,12 @@
-#include "cuda_runtime.h"
-#include "device_launch_parameters.h"
-#include "GOL.cuh"
+#include <cuda_runtime.h>
+#include <device_launch_parameters.h>
 #include <iostream>
 #include <cmath>
 #include <cstdlib>
+#include "BitGrid.cuh"
+#include "GOL.h"
+#define BLOCK_X 1
+#define BLOCK_Y 32
 
 #define gpuErrchk(ans) { gpuAssert((ans), __FILE__, __LINE__); }
 inline void gpuAssert(cudaError_t code, const char* file, int line, bool abort = true)
@@ -15,50 +18,94 @@ inline void gpuAssert(cudaError_t code, const char* file, int line, bool abort =
     }
 }
 
-__global__ void updateGrid(const bool* d_grid, bool* d_new_grid, size_t rows, size_t cols) {
-    int r = blockIdx.y * blockDim.y + threadIdx.y;
-    int c = blockIdx.x * blockDim.x + threadIdx.x;
-
-    if (r >= rows || c >= cols) return;
-
-    const int dr[8] = { -1, -1, -1,  0, 0,  1, 1, 1 };
-    const int dc[8] = { -1,  0,  1, -1, 1, -1, 0, 1 };
-
-    int liveNeighbors = 0;
-
-#pragma unroll
-    for (int i = 0; i < 8; ++i) {
-        int nr = r + dr[i];
-        int nc = c + dc[i];
-
-        bool valid = (nr >= 0) & (nr < static_cast<int>(rows)) & (nc >= 0) & (nc < static_cast<int>(cols));
-
-        int safe_nr = valid ? nr : 0;
-        int safe_nc = valid ? nc : 0;
-
-        liveNeighbors += (d_grid[safe_nr * cols + safe_nc] & valid);
-    }
-
-    int idx = r * cols + c;
-    bool isAlive = d_grid[idx];
-
-    int score = liveNeighbors * (2 * (int)isAlive - 1);
-
-    d_new_grid[idx] = (::abs(score) == 3) | (score == 2);
+__device__ bool get_cell(uint32_t sharedTile[][BLOCK_X + 2], int r, int c) {
+    return (sharedTile[r][c / 32U] >> (31U - (c % 32U))) & 1U;
 }
 
-double runUpdateKernel(bool* h_grid, size_t rows_, size_t cols_, dim3 threadsPerBlock) {
-    size_t totalElements = rows_ * cols_;
-    bool* d_grid = nullptr;
-    bool* d_new_grid = nullptr;
+__device__ void set_cell(int idx, uint32_t& word, bool value) {
+    uint32_t mask = 1U << (31U - idx);
 
-    gpuErrchk(cudaMalloc(&d_grid, totalElements * sizeof(bool)));
-    gpuErrchk(cudaMalloc(&d_new_grid, totalElements * sizeof(bool)));
+    uint32_t set = word | mask;
+    uint32_t reset = word & ~mask;
 
-    gpuErrchk(cudaMemcpy(d_grid, h_grid, totalElements * sizeof(bool), cudaMemcpyHostToDevice));
+    word = (value) ? set : reset;
+
+}
+
+__device__ uint32_t updateGrid(uint32_t sharedTile[][BLOCK_X + 2], int tileIdx_x, int tileIdx_y) {
+    
+    const int dr[8] = { -1, -1, -1,  0, 0,  1, 1, 1 };
+    const int dc[8] = { -1,  0,  1, -1, 1, -1, 0, 1 };
+    
+    uint32_t new_word = 0U;
+
+    int liveNeighbors = 0;
+#pragma unroll
+	for (int k = 0; k < 32; k++)
+	{
+        liveNeighbors = 0;
+#pragma unroll
+		for (int i = 0; i < 8; ++i) {
+            int nr = tileIdx_y + dr[i];
+            int nc = (tileIdx_x * 32) + dc[i] + k;
+
+			liveNeighbors += get_cell(sharedTile, nr, nc);
+		}
+
+        bool isAlive = get_cell(sharedTile, tileIdx_y, (tileIdx_x * 32) + k);
+
+        int score = liveNeighbors * (2 * (int)isAlive - 1);
+
+        set_cell(k, new_word, (::abs(score) == 3) || (score == 2));
+	}
+
+    return new_word;
+}
+
+__global__ void tile_setup(GOLGridView gridKernelView) {
+    unsigned int r = blockIdx.y * blockDim.y + threadIdx.y;
+    unsigned int c = blockIdx.x * blockDim.x + threadIdx.x;
+
+    // Threads outside the grid still load their words (they read as dead) so
+    // that the shared tile is fully initialised. They only skip the write.
+
+    int tx = threadIdx.x;
+    int ty = threadIdx.y;
+
+    __shared__ uint32_t sharedTile[BLOCK_Y + 2][BLOCK_X + 2];
+
+    sharedTile[ty + 1][tx + 1] = gridKernelView.get_word(r, c);
+
+    if (tx == 0)
+        sharedTile[ty + 1][0] = gridKernelView.get_word(r, c - 1);
+    if (tx == blockDim.x - 1)
+        sharedTile[ty + 1][tx + 2] = gridKernelView.get_word(r, c + 1);
+    if (ty == 0)
+        sharedTile[0][tx + 1] = gridKernelView.get_word(r - 1, c);
+    if (ty == blockDim.y - 1)
+        sharedTile[ty + 2][tx + 1] = gridKernelView.get_word(r + 1, c);
+
+    if (tx == 0 && ty == 0)
+        sharedTile[0][0] = gridKernelView.get_word(r - 1, c - 1);
+    if (tx == blockDim.x - 1 && ty == 0)
+        sharedTile[0][tx + 2] = gridKernelView.get_word(r - 1, c + 1);
+    if (tx == 0 && ty == blockDim.y - 1)
+        sharedTile[ty + 2][0] = gridKernelView.get_word(r + 1, c - 1);
+    if (tx == blockDim.x - 1 && ty == blockDim.y - 1)
+        sharedTile[ty + 2][tx + 2] = gridKernelView.get_word(r + 1, c + 1);
+
+    __syncthreads();
+
+    if (r < gridKernelView.height && c < gridKernelView.words_per_row)
+        gridKernelView.set_word(r, c, updateGrid(sharedTile, tx + 1, ty + 1));
+}
+
+gpu_metrics runUpdateKernel(GOLGrid* golGrid, size_t rows_, size_t cols_, dim3 threadsPerBlock) {
+    using Clock = std::chrono::steady_clock;
+    const auto microseconds = [](Clock::duration d) { return std::chrono::duration<double, std::micro>(d).count(); };
 
     dim3 blocksPerGrid(
-        (cols_ + threadsPerBlock.x - 1) / threadsPerBlock.x,
+        ((cols_ + 31) / 32 + threadsPerBlock.x - 1) / threadsPerBlock.x,
         (rows_ + threadsPerBlock.y - 1) / threadsPerBlock.y
     );
 
@@ -66,36 +113,55 @@ double runUpdateKernel(bool* h_grid, size_t rows_, size_t cols_, dim3 threadsPer
     cudaEventCreate(&start);
     cudaEventCreate(&end);
 
-    // Fixed spacing in <<< >>> launch syntax
+    const auto stepStart = Clock::now();
+    golGrid->copyGridToDevice();
+    cudaDeviceSynchronize(); // the copy call can return before the transfer is done
+    const auto uploaded = Clock::now();
+
     cudaEventRecord(start);
-    updateGrid<<<blocksPerGrid, threadsPerBlock>>>(d_grid, d_new_grid, rows_, cols_);
+    GOLGridView gridView = golGrid->view();
+    tile_setup << <blocksPerGrid, threadsPerBlock >> > (gridView);
     cudaEventRecord(end);
-    gpuErrchk(cudaDeviceSynchronize());
 
     cudaEventSynchronize(end);
     float elapsed_gpu_time;
-    cudaEventElapsedTime(&elapsed_gpu_time, start, end);
-    elapsed_gpu_time = elapsed_gpu_time * 1000; // in us
+    cudaEventElapsedTime(&elapsed_gpu_time, start, end); // milliseconds
 
-    gpuErrchk(cudaMemcpy(h_grid, d_new_grid, totalElements * sizeof(bool), cudaMemcpyDeviceToHost));
+    const auto downloadStart = Clock::now();
+    golGrid->copyGridToHost();
+    const auto downloaded = Clock::now();
 
-    gpuErrchk(cudaFree(d_grid));
-    gpuErrchk(cudaFree(d_new_grid));
+    gpuErrchk(cudaDeviceSynchronize());
+    const auto stepEnd = Clock::now();
+
     cudaEventDestroy(start);
     cudaEventDestroy(end);
-    return elapsed_gpu_time;
+
+    gpu_metrics metrics{};
+    metrics.upload_time = microseconds(uploaded - stepStart);
+    metrics.kernel_time = elapsed_gpu_time * 1000.0;
+    metrics.download_time = microseconds(downloaded - downloadStart);
+    metrics.total_time = microseconds(stepEnd - stepStart);
+    return metrics;
 }
 
-double GOL::advanceGenerationCUDA() {
+
+
+gpu_metrics GOL::advanceGenerationCUDA() {
 
     // Experimenting with the Block Dimensions yields different 
     // results.
 
+    // BLOCK_X x BLOCK_Y = 1 x 32 threads per block (one warp).
+    // Each thread updates one 32-cell word.
     dim3 threadsPerBlock(
-        32,
-        32,
+        BLOCK_X,
+        BLOCK_Y,
         1
     );
-    
-    return runUpdateKernel(&grid[0][0], GRIDSIZE, GRIDSIZE, threadsPerBlock);
+
+    //cout << "Is GOLGridView trivially copyable? " << is_trivially_copyable<GOLGridView>() << endl;
+    //cout << "Is GOLGridView trivially destructible? " << is_trivially_destructible<GOLGridView>() << endl;
+    generation++;
+    return runUpdateKernel(&golGrid, GRIDSIZE, GRIDSIZE, threadsPerBlock);
 }

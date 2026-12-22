@@ -3,13 +3,12 @@
 
 
 void drawSquare(float x, float y, float width, Color color = BLACK, bool centered = true) {
-    Rectangle rect = Rectangle{ x - (centered * width / 2), y - (centered * width / 2), width, width };
-    DrawRectangleRec(rect, color);
+    DrawRectangleRec(Rectangle{ x - (centered * width / 2), y - (centered * width / 2), width, width }, color);
 }
 
 void DrawGridLines(float spacing, float width, float height, Color color)
 {
-
+    
 
     for (int x = 0; x <= width * spacing; x += spacing)
     {
@@ -28,14 +27,12 @@ void DrawFadedText(float alpha) {
 
     const char* notifText = "Configuration Saved!";
     int fontSize = 20;
-    int padding = 20;
 
-    int textWidth = MeasureText(notifText, fontSize);
+    // Top left, under the top bar and clear of the performance panel
+    int drawX = 16;
+    int drawY = 56;
 
-
-    int drawX = GetScreenWidth() - textWidth - padding;
-    int drawY = padding;
-
+    DrawRectangle(drawX - 8, drawY - 6, MeasureText(notifText, fontSize) + 16, fontSize + 12, Fade(BLACK, alpha));
     DrawText(notifText, drawX, drawY, fontSize, fadeColor);
 
 }
