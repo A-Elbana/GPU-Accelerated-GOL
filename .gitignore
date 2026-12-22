@@ -363,3 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 # Patterns saved from the app (S key)
 save.csv
+
+# CMake build folders
+build/
+build-*/
