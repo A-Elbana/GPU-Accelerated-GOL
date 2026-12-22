@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <cuda_runtime.h>
 #include <device_atomic_functions.h>
 #include <memory>
