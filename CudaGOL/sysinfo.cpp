@@ -41,7 +41,9 @@ void queryGpu(SystemInfo& info)
     info.computeMajor = props.major;
     info.computeMinor = props.minor;
     info.multiprocessors = props.multiProcessorCount;
-    info.gpuClockMHz = props.clockRate / 1000; // reported in kHz
+    // Asked as an attribute: CUDA 13 no longer has props.clockRate
+    int clockKHz = 0;
+    if (cudaDeviceGetAttribute(&clockKHz, cudaDevAttrClockRate, device) == cudaSuccess) info.gpuClockMHz = clockKHz / 1000;
     info.memoryBusBits = props.memoryBusWidth;
     info.gpuL2CacheKB = props.l2CacheSize / 1024;
     info.gpuMemoryBytes = props.totalGlobalMem;
