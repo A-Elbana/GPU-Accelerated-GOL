@@ -1,12 +1,34 @@
-# GPU-Accelerated Game of Life
+<h1 align="center">GPU-Accelerated Game of Life</h1>
 
-Conway's Game of Life running on an NVIDIA GPU with CUDA. Cells are packed 32 to an integer, and one GPU thread updates each integer.
+<p align="center">
+  <img src="docs/images/banner.png" alt="A CUDA-Accelerated Implementation of Conway's Game of Life">
+</p>
 
-![The program running generation 23 of a symmetric pattern](docs/images/running.png)
+<p align="center"><b>Bit-packed Conway's Game of Life in CUDA: 32 cells per integer, one GPU thread per integer</b></p>
 
-[Overview](#overview) · [How it works](#how-it-works) · [Performance](#performance) · [Setup](#setup) · [Controls](#controls) · [License](#license)
+<p align="center">
+  <img src="https://img.shields.io/badge/CUDA-13.3-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="CUDA: 13.3">
+  <img src="https://img.shields.io/badge/C%2B%2B-17-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="C++: 17">
+  <img src="https://img.shields.io/badge/Build-CMake%203.24%2B-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="Build: CMake 3.24+">
+  <img src="https://img.shields.io/badge/Graphics-raylib%205.5-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="Graphics: raylib 5.5">
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="Platform: Windows | Linux">
+  <img src="https://img.shields.io/badge/License-MIT-3a3a3a?style=flat-square&labelColor=1c1c1c" alt="License: MIT">
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#setup">Setup</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#license">License</a>
+</p>
+
+---
 
 ## Overview
+
+![The program running generation 23 of a symmetric pattern](docs/images/running.png)
 
 - A 256 × 256 grid that you can draw on, move around, zoom and save.
 - The GPU works out every generation. The CPU does the same step alongside it, so the two can be compared live.
@@ -108,8 +130,6 @@ build\CudaGOL.exe
 Any editor works, VS Code included. If `build` was made earlier with a different generator, delete it first.
 
 ### Linux
-
-These steps have not been tested yet.
 
 1. Install an NVIDIA driver and check that `nvidia-smi` shows your card.
 2. Install **CUDA 13.3** with [NVIDIA's Linux guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/), and add it to your path:
