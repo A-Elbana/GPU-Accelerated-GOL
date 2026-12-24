@@ -28,6 +28,10 @@
 
 ## Overview
 
+A two-minute video on the rules, how the GPU splits the work, and how it compares with a CPU:
+
+https://github.com/user-attachments/assets/9d6d1f10-86a3-4bc0-bd7c-0a2bfbb7eb02
+
 ![The program running generation 23 of a symmetric pattern](docs/images/running.png)
 
 - A 256 × 256 grid that you can draw on, move around, zoom and save.
