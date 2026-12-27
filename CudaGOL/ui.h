@@ -19,6 +19,8 @@ void DrawTopBar(int generation, bool running, int hoverX, int hoverY);
 // Collapsible side panel with the CPU and GPU step times.
 class PerformancePanel {
 public:
+    explicit PerformancePanel(bool hasGpu) : hasGpu(hasGpu) {}
+
     void add(const cpu_metrics& cpu, const gpu_metrics& gpu);
     void reset();
     void toggle() { open = !open; }
@@ -33,6 +35,7 @@ private:
 
     std::array<cpu_metrics, HISTORY> cpuSamples{};
     std::array<gpu_metrics, HISTORY> gpuSamples{};
+    bool hasGpu; // without one, only the CPU times are shown
     int count = 0;
     int next = 0;
     bool open = false;

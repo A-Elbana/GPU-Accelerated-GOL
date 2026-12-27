@@ -69,6 +69,7 @@ void gpuCard(const SystemInfo& info, Rectangle bounds)
 
     if (!info.hasGpu) {
         text("No CUDA capable GPU found", bounds.x + 20, bounds.y + 56, 20, TEXT);
+        text("The game will run on the CPU", bounds.x + 20, bounds.y + 86, 20, MUTED);
         return;
     }
     if (info.gpuCount > 1)
@@ -257,6 +258,10 @@ void PerformancePanel::draw() const
     // GPU
     DrawRectangle(static_cast<int>(x), 258, static_cast<int>(width), 1, BORDER);
     text("GPU", x, 274, 20, GPU_ACCENT);
+    if (!hasGpu) {
+        text("No CUDA capable GPU", x, 302, 20, MUTED);
+        return;
+    }
     textRight(format("%.0f us", gpu.total_time), x + width, 274, 20, GPU_ACCENT);
     const double gpuParts[] = { gpu.kernel_time, gpuMemory, gpuOverhead };
     const Color gpuColors[] = { COMPUTE, MEMORY, OVERHEAD };

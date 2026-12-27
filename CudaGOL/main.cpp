@@ -38,7 +38,7 @@ int main()
 	camera.rotation = 0.0f;
 	camera.zoom = 1.0f;
 
-	PerformancePanel performance;
+	PerformancePanel performance(systemInfo.hasGpu);
 
 	while (!WindowShouldClose()) // ESC or X
 	{
@@ -99,8 +99,9 @@ int main()
 		if (state == RUNNING && timer >= 1/frameRate)
 		{
 			timer = 0;
-			const cpu_metrics cpuMetrics = Game.advanceGeneration(false);
-			const gpu_metrics gpuMetrics = Game.advanceGenerationCUDA();
+			// Without a GPU the CPU step updates the grid itself
+			const cpu_metrics cpuMetrics = Game.advanceGeneration(!systemInfo.hasGpu);
+			const gpu_metrics gpuMetrics = systemInfo.hasGpu ? Game.advanceGenerationCUDA() : gpu_metrics{};
 			performance.add(cpuMetrics, gpuMetrics);
 		}
 		performance.update(GetFrameTime());
