@@ -13,6 +13,7 @@
 #else
 #include <fstream>
 #include <set>
+#include <unistd.h>
 #include <utility>
 #endif
 
@@ -125,8 +126,18 @@ void queryCpu(SystemInfo& info)
     if (frequency >> kHz) info.cpuClockMHz = static_cast<int>(kHz / 1000);
 
     uint64_t kilobytes = 0;
-    std::ifstream l3("/sys/devices/system/cpu/cpu0/cache/index3/size"); // e.g. "30720K"
-    if (l3 >> kilobytes) info.l3CacheBytes = kilobytes * 1024;
+    // A processor can have several L3 caches, each shared by some of its cores.
+    // Every core lists the cache it uses, so count each group of cores once.
+    std::set<std::string> l3Groups;
+    const long cpuCount = sysconf(_SC_NPROCESSORS_CONF);
+    for (long cpu = 0; cpu < cpuCount; ++cpu) {
+        const std::string cache = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cache/index3/";
+        std::ifstream size(cache + "size"); // e.g. "30720K"
+        std::ifstream sharedBy(cache + "shared_cpu_list"); // e.g. "0-2,6-8"
+        std::string group;
+        if (size >> kilobytes && sharedBy >> group && l3Groups.insert(group).second)
+            info.l3CacheBytes += kilobytes * 1024;
+    }
 
     std::ifstream meminfo("/proc/meminfo");
     std::string key, unit;
